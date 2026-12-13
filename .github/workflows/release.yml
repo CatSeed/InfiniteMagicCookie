@@ -9,16 +9,37 @@ concurrency:
 
 jobs:
   release:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 35
     permissions:
       contents: write
     steps:
-      - name: 检出 main 最新代码
+      - name: 检出指定提交
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: main
           persist-credentials: false
+
+      - name: 检查发布标签
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^mod_version=//p' gradle.properties)
+          if [[ ! "$version" =~ ^(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*)){2}$ ]]; then
+            echo "::error::请将 gradle.properties 中的 mod_version 设为 X.Y.Z 格式。"
+            exit 1
+          fi
+
+          tag="v$version"
+          refs=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$tag" --jq '.[].ref')
+          if grep -Fxq "refs/tags/$tag" <<< "$refs"; then
+            echo "::error::标签 $tag 已存在，发布新版本前请先更新 mod_version。"
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "RELEASE_TAG=$tag" >> "$GITHUB_ENV"
 
       - name: 配置 Java 21
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -36,22 +57,21 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          version=$(sed -n 's/^mod_version=//p' gradle.properties)
           minecraft=$(sed -n 's/^minecraft_version=//p' gradle.properties)
           neo=$(sed -n 's/^neo_version=//p' gradle.properties)
-          [[ -n "$version" && -n "$minecraft" && -n "$neo" ]]
+          [[ -n "$minecraft" && -n "$neo" ]]
 
-          # 固定下载文件名，每次发布使用独立标签，保留历史版本。
-          jar="build/libs/InfiniteMagicCookie-$version.jar"
+          jar="build/libs/InfiniteMagicCookie-$VERSION.jar"
           unzip -tq "$jar"
           unzip -p "$jar" LICENSE | cmp - LICENSE
-          unzip -p "$jar" META-INF/neoforge.mods.toml | grep -Fx 'modId="infinitemagiccookie"'
+          metadata=$(unzip -p "$jar" META-INF/neoforge.mods.toml)
+          grep -Fx 'modId="infinitemagiccookie"' <<< "$metadata"
+          grep -Fx "version=\"$VERSION\"" <<< "$metadata"
           cp "$jar" build/InfiniteMagicCookie.jar
 
-          tag="v$version-build.$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT"
-          gh release create "$tag" build/InfiniteMagicCookie.jar \
-            --repo "$GITHUB_REPOSITORY" --target "$(git rev-parse HEAD)" --latest \
-            --title "InfiniteMagicCookie $version · Minecraft $minecraft · #$GITHUB_RUN_NUMBER" \
+          gh release create "$RELEASE_TAG" build/InfiniteMagicCookie.jar \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
+            --title "InfiniteMagicCookie $VERSION · Minecraft $minecraft" \
             --notes "Minecraft Java $minecraft · NeoForge $neo+ · Java 21"
 
-          echo "[下载本次 JAR]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$tag/InfiniteMagicCookie.jar)" >> "$GITHUB_STEP_SUMMARY"
+          echo "[下载本次 JAR]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG/InfiniteMagicCookie.jar)" >> "$GITHUB_STEP_SUMMARY"
