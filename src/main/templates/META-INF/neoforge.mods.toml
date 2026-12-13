@@ -1,0 +1,29 @@
+modLoader="javafml"
+loaderVersion="${loader_version_range}"
+license="${mod_license}"
+
+[[mods]]
+modId="${mod_id}"
+version="${mod_version}"
+displayName="${mod_name.replace(' ', '')} | ${mod_name_zh}"
+authors="CatSeed"
+logoFile="pack_icon.png"
+description='''
+Craft a cookie that never runs out. Each upgrade lets you eat faster, from 1.6 seconds at LV0 to just 0.3 seconds with the ${mod_name}.
+
+合成一块永远吃不完的曲奇。每次升级都能缩短进食时间，从 LV0 的 1.6 秒到满级${mod_name_zh}的 0.3 秒。
+'''
+
+[[dependencies.${mod_id}]]
+modId="neoforge"
+type="required"
+versionRange="[${neo_version},)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.${mod_id}]]
+modId="minecraft"
+type="required"
+versionRange="${minecraft_version_range}"
+ordering="NONE"
+side="BOTH"
