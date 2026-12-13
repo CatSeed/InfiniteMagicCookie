@@ -1,6 +1,6 @@
 # Infinite Magic Cookie | 无限魔法曲奇
 
-[所有版本 · Releases](https://github.com/CatSeed/InfiniteMagicCookie/releases) · [使用许可 · License](LICENSE)
+**[下载最新版 JAR · Download latest](https://github.com/CatSeed/InfiniteMagicCookie/releases/latest/download/InfiniteMagicCookie.jar)** · [所有版本 · Releases](https://github.com/CatSeed/InfiniteMagicCookie/releases) · [使用许可 · License](LICENSE)
 
 Minecraft Java Edition 1.21.1 · NeoForge 21.1.268+ · Java 21
 

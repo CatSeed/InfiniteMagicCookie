@@ -1,0 +1,57 @@
+name: 打包并发布 JAR
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: publish-mod
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      contents: write
+    steps:
+      - name: 检出 main 最新代码
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: 配置 Java 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+
+      - name: 构建模组并运行 NeoForge GameTest
+        run: ./gradlew --no-daemon --console=plain build runGameTestServer
+
+      - name: 发布到 GitHub Releases
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^mod_version=//p' gradle.properties)
+          minecraft=$(sed -n 's/^minecraft_version=//p' gradle.properties)
+          neo=$(sed -n 's/^neo_version=//p' gradle.properties)
+          [[ -n "$version" && -n "$minecraft" && -n "$neo" ]]
+
+          # 固定下载文件名，每次发布使用独立标签，保留历史版本。
+          jar="build/libs/InfiniteMagicCookie-$version.jar"
+          unzip -tq "$jar"
+          unzip -p "$jar" LICENSE | cmp - LICENSE
+          unzip -p "$jar" META-INF/neoforge.mods.toml | grep -Fx 'modId="infinitemagiccookie"'
+          cp "$jar" build/InfiniteMagicCookie.jar
+
+          tag="v$version-build.$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT"
+          gh release create "$tag" build/InfiniteMagicCookie.jar \
+            --repo "$GITHUB_REPOSITORY" --target "$(git rev-parse HEAD)" --latest \
+            --title "InfiniteMagicCookie $version · Minecraft $minecraft · #$GITHUB_RUN_NUMBER" \
+            --notes "Minecraft Java $minecraft · NeoForge $neo+ · Java 21"
+
+          echo "[下载本次 JAR]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$tag/InfiniteMagicCookie.jar)" >> "$GITHUB_STEP_SUMMARY"
