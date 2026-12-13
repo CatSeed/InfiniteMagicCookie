@@ -67,11 +67,11 @@ jobs:
           metadata=$(unzip -p "$jar" META-INF/neoforge.mods.toml)
           grep -Fx 'modId="infinitemagiccookie"' <<< "$metadata"
           grep -Fx "version=\"$VERSION\"" <<< "$metadata"
-          cp "$jar" build/InfiniteMagicCookie.jar
 
-          gh release create "$RELEASE_TAG" build/InfiniteMagicCookie.jar \
+          filename=$(basename "$jar")
+          gh release create "$RELEASE_TAG" "$jar" \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
             --title "InfiniteMagicCookie $VERSION · Minecraft $minecraft" \
             --notes "Minecraft Java $minecraft · NeoForge $neo+ · Java 21"
 
-          echo "[下载本次 JAR]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG/InfiniteMagicCookie.jar)" >> "$GITHUB_STEP_SUMMARY"
+          echo "[下载 $filename]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG/$filename)" >> "$GITHUB_STEP_SUMMARY"
