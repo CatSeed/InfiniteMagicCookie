@@ -3,6 +3,10 @@ name: 打包并发布 JAR
 on:
   workflow_dispatch:
     inputs:
+      changelog:
+        description: 更新日志（选填，留空自动提取，GitHub 和 CurseForge 共用）
+        type: string
+        required: false
       upload_curseforge:
         description: 同时上传 JAR 到 CurseForge 送审
         type: boolean
@@ -28,6 +32,7 @@ jobs:
       - name: 检出指定提交
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
 
       - name: 检查发布标签
@@ -65,6 +70,7 @@ jobs:
         id: publish
         shell: bash
         env:
+          CHANGELOG: ${{ inputs.changelog }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
@@ -80,10 +86,27 @@ jobs:
           grep -Fx "version=\"$VERSION\"" <<< "$metadata"
 
           filename=$(basename "$jar")
+          notes="$RUNNER_TEMP/release.md"
+          if [[ "$CHANGELOG" =~ [^[:space:]] ]]; then
+            printf '%s' "$CHANGELOG" > "$notes"
+          else
+            # Include legacy vX.Y.Z-build.N.M tags. Without a tag, describe returns a commit ID.
+            previous=$(git describe --tags --first-parent --always --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*')
+            range=HEAD
+            if [[ "$previous" == v* ]]; then range="$previous..HEAD"; fi
+            {
+              for lang in EN ZH; do
+                git log --reverse --format="%(trailers:key=Changelog-$lang,valueonly,unfold)" "$range" |
+                  awk 'NF && !seen[$0]++ { print "- " $0 }'
+              done
+              printf '\n%s\n' "Minecraft Java $minecraft · NeoForge $neo+ · Java 21"
+            } > "$notes"
+          fi
+
           gh release create "$RELEASE_TAG" "$jar" \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
             --title "InfiniteMagicCookie $VERSION · Minecraft $minecraft" \
-            --notes "Minecraft Java $minecraft · NeoForge $neo+ · Java 21"
+            --notes-file "$notes"
 
           echo "[下载 $filename]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG/$filename)" >> "$GITHUB_STEP_SUMMARY"
           {
@@ -114,6 +137,7 @@ jobs:
           set -euo pipefail
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$FILENAME"
           echo "$SHA256  $FILENAME" | sha256sum --check -
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body > release.json
 
       - name: 提交文件审核
         shell: pwsh
@@ -125,12 +149,13 @@ jobs:
           if ([string]::IsNullOrWhiteSpace($env:CURSEFORGE_TOKEN)) {
             throw '请配置仓库密钥 CURSEFORGE_TOKEN，再重跑失败的任务。'
           }
-          $release = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/releases/tag/$env:TAG"
+          $notes = (Get-Content -LiteralPath release.json -Raw -Encoding utf8 | ConvertFrom-Json).body
+          if ([string]::IsNullOrWhiteSpace($notes)) { throw 'GitHub Release notes are empty.' }
           $metadata = @{
             gameVersionNames = @($env:MINECRAFT, 'NeoForge', 'Client', 'Server')
             releaseType = 'release'
             changelogType = 'markdown'
-            changelog = "[GitHub Release $env:TAG]($release)"
+            changelog = $notes
           } | ConvertTo-Json -Compress
           $uri = "https://minecraft.curseforge.com/api/projects/$env:PROJECT_ID/upload-file"
           $headers = @{ 'X-Api-Token' = $env:CURSEFORGE_TOKEN }
