@@ -2,6 +2,11 @@ name: 打包并发布 JAR
 
 on:
   workflow_dispatch:
+    inputs:
+      upload_curseforge:
+        description: 同时上传 JAR 到 CurseForge 送审
+        type: boolean
+        default: true
 
 concurrency:
   group: publish-mod
@@ -14,6 +19,11 @@ jobs:
     timeout-minutes: 35
     permissions:
       contents: write
+    outputs:
+      tag: ${{ steps.publish.outputs.tag }}
+      filename: ${{ steps.publish.outputs.filename }}
+      minecraft: ${{ steps.publish.outputs.minecraft }}
+      sha256: ${{ steps.publish.outputs.sha256 }}
     steps:
       - name: 检出指定提交
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -52,6 +62,7 @@ jobs:
         run: ./gradlew --no-daemon --console=plain build runGameTestServer
 
       - name: 发布到 GitHub Releases
+        id: publish
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -75,3 +86,57 @@ jobs:
             --notes "Minecraft Java $minecraft · NeoForge $neo+ · Java 21"
 
           echo "[下载 $filename]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG/$filename)" >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "tag=$RELEASE_TAG"
+            echo "filename=$filename"
+            echo "minecraft=$minecraft"
+            echo "sha256=$(sha256sum "$jar" | cut -d ' ' -f1)"
+          } >> "$GITHUB_OUTPUT"
+
+  curseforge:
+    name: 上传 JAR 到 CurseForge
+    needs: release
+    if: inputs.upload_curseforge
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      TAG: ${{ needs.release.outputs.tag }}
+      FILENAME: ${{ needs.release.outputs.filename }}
+    steps:
+      - name: 下载已发布的 JAR 并核对 SHA-256
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA256: ${{ needs.release.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$FILENAME"
+          echo "$SHA256  $FILENAME" | sha256sum --check -
+
+      - name: 提交文件审核
+        shell: pwsh
+        env:
+          CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
+          PROJECT_ID: '1871223'
+          MINECRAFT: ${{ needs.release.outputs.minecraft }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:CURSEFORGE_TOKEN)) {
+            throw '请配置仓库密钥 CURSEFORGE_TOKEN，再重跑失败的任务。'
+          }
+          $release = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/releases/tag/$env:TAG"
+          $metadata = @{
+            gameVersionNames = @($env:MINECRAFT, 'NeoForge', 'Client', 'Server')
+            releaseType = 'release'
+            changelogType = 'markdown'
+            changelog = "[GitHub Release $env:TAG]($release)"
+          } | ConvertTo-Json -Compress
+          $uri = "https://minecraft.curseforge.com/api/projects/$env:PROJECT_ID/upload-file"
+          $headers = @{ 'X-Api-Token' = $env:CURSEFORGE_TOKEN }
+          $form = @{ metadata = $metadata; file = Get-Item -LiteralPath $env:FILENAME }
+          $result = Invoke-RestMethod -Method Post -Uri $uri -Headers $headers -Form $form -MaximumRedirection 0
+          if ("$($result.id)" -notmatch '^[1-9][0-9]*$') {
+            throw '未收到文件 ID，请先到 CurseForge 核实文件是否已上传。'
+          }
+          "已提交 $env:FILENAME 到 CurseForge，文件 ID 为 $($result.id)。" >> $env:GITHUB_STEP_SUMMARY
