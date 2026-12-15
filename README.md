@@ -4,9 +4,9 @@
 
 Minecraft Java Edition 1.21.1 · NeoForge 21.1.268+ · Java 21
 
-一块永远吃不完的曲奇。每升级一次，吃得就更快，从 LV0 的 1.6 秒到满级的 **0.3 秒**。
+一块永远吃不完的曲奇。每升级一次，吃得就更快，从 LV0 的 1.6 秒到满级的 **0.3 秒**。11 个等级各有一套动态贴图，满级曲奇会流动变色，彩色粒子会向上飘。
 
-A cookie that never runs out. Each upgrade cuts the time it takes to eat, from 1.6 seconds at LV0 to **0.3 seconds** at the highest level.
+A cookie that never runs out. Each upgrade cuts the time it takes to eat, from 1.6 seconds at LV0 to **0.3 seconds** at the highest level. Each of the 11 levels has its own animated texture. At the highest level, rainbow colors flow across the cookie and sparks drift upward.
 
 ## 安装 · Installation
 

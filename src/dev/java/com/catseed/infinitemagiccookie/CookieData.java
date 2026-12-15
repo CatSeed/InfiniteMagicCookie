@@ -4,6 +4,10 @@ import static com.catseed.infinitemagiccookie.InfiniteMagicCookie.COOKIES;
 import static com.catseed.infinitemagiccookie.InfiniteMagicCookie.MOD_ID;
 import static com.catseed.infinitemagiccookie.InfiniteMagicCookie.TAB_TITLE;
 
+import com.google.gson.JsonObject;
+import java.util.concurrent.CompletableFuture;
+import net.minecraft.data.CachedOutput;
+import net.minecraft.data.DataProvider;
 import net.minecraft.data.PackOutput;
 import net.minecraft.data.recipes.RecipeCategory;
 import net.minecraft.data.recipes.RecipeOutput;
@@ -46,6 +50,21 @@ public final class CookieData {
             protected void registerModels() {
                 COOKIES.forEach(cookie -> basicItem(cookie.getId()));
             }
+        });
+        generator.addProvider(event.includeClient(), new DataProvider() {
+            @Override
+            public CompletableFuture<?> run(CachedOutput cache) {
+                var paths = output.createPathProvider(PackOutput.Target.RESOURCE_PACK, "textures/item");
+                JsonObject animation = new JsonObject();
+                animation.addProperty("frametime", 2);
+                JsonObject metadata = new JsonObject();
+                metadata.add("animation", animation);
+                return CompletableFuture.allOf(COOKIES.stream()
+                        .map(cookie -> DataProvider.saveStable(cache, metadata, paths.file(cookie.getId(), "png.mcmeta")))
+                        .toArray(CompletableFuture[]::new));
+            }
+
+            @Override public String getName() { return "Infinite Magic Cookie animations"; }
         });
         generator.addProvider(event.includeClient(), language(output, "zh_cn",
                 "无限曲奇组件", "无限曲奇 LV", "无限魔法曲奇"));
