@@ -1,4 +1,4 @@
-name: 打包并发布 JAR
+name: Release Infinite Magic Cookie
 
 on:
   workflow_dispatch:
